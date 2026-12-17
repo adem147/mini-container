@@ -1,9 +1,27 @@
+#define _GNU_SOURCE
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 #include <sys/types.h>
 #include <sys/wait.h>
+#include <sched.h>
+#include <signal.h>
+
+#define STACK_SIZE (1024 * 1024)
+
+int child_main(void *arg) {
+    char **command = (char **)arg;
+
+    printf("Inside container!\n");
+    printf("Container PID: %d\n", getpid());
+
+    execvp(command[0], command);
+
+    perror("execvp");
+    _exit(127);
+}
 
 int main(int argc, char *argv[]) {
     if (argc < 3 || strcmp(argv[1], "run") != 0) {
@@ -11,17 +29,25 @@ int main(int argc, char *argv[]) {
         return 2;
     }
 
-    pid_t child = fork();
+    char *stack = malloc(STACK_SIZE);
 
-    if (child == -1) {
-        perror("fork");
+    if (stack == NULL) {
+        perror("malloc");
         return 1;
     }
 
-    if (child == 0) {
-        execvp(argv[2], &argv[2]);
-        perror("execvp");
-        return 127;
+    void *stack_top = stack + STACK_SIZE;
+
+    pid_t child = clone(
+        child_main,
+        stack_top,
+        CLONE_NEWPID | SIGCHLD,
+        &argv[2]
+    );
+
+    if (child == -1) {
+        perror("clone");
+        return 1;
     }
 
     int status;
@@ -37,6 +63,8 @@ int main(int argc, char *argv[]) {
     if (WIFSIGNALED(status)) {
         return 128 + WTERMSIG(status);
     }
+
+    free(stack);
 
     return 1;
 }
