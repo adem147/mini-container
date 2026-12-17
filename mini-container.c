@@ -8,6 +8,7 @@
 #include <sys/wait.h>
 #include <sched.h>
 #include <signal.h>
+#include <sys/mount.h>
 
 #define STACK_SIZE (1024 * 1024)
 
@@ -21,6 +22,16 @@ int child_main(void *arg) {
 
     printf("Inside container!\n");
     printf("Container PID: %d\n", getpid());
+
+    if (mount(NULL, "/", NULL, MS_REC | MS_PRIVATE, NULL) == -1) {
+        perror("mount private");
+        _exit(1);
+    }
+
+    if (mount("proc", "/proc", "proc", 0, NULL) == -1) {
+        perror("mount proc");
+        _exit(1);
+    }
 
     execvp(command[0], command);
 
@@ -46,7 +57,7 @@ int main(int argc, char *argv[]) {
     pid_t child = clone(
         child_main,
         stack_top,
-        CLONE_NEWPID | CLONE_NEWUTS | SIGCHLD,
+        CLONE_NEWPID | CLONE_NEWNS | CLONE_NEWUTS | SIGCHLD,
         &argv[2]
     );
 
