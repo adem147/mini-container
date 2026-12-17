@@ -14,6 +14,11 @@
 int child_main(void *arg) {
     char **command = (char **)arg;
 
+    if (sethostname("mini-container", strlen("mini-container")) == -1) {
+        perror("sethostname");
+        _exit(1);
+    }
+
     printf("Inside container!\n");
     printf("Container PID: %d\n", getpid());
 
@@ -41,7 +46,7 @@ int main(int argc, char *argv[]) {
     pid_t child = clone(
         child_main,
         stack_top,
-        CLONE_NEWPID | SIGCHLD,
+        CLONE_NEWPID | CLONE_NEWUTS | SIGCHLD,
         &argv[2]
     );
 
